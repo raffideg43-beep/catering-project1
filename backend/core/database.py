@@ -5,7 +5,7 @@ from core.config import settings
 def get_supabase() -> Client:
     """
     Return a Supabase client instance.
-    Picks the best available Supabase API key (service_role JWT or anon JWT).
+    Picks the best available Supabase API key (service_role JWT, sb_secret_*, or anon JWT).
     Automatically trims whitespaces and surrounding quotes.
     """
     url = (settings.supabase_url or os.getenv("SUPABASE_URL", "")).strip().strip("'\"")
@@ -23,15 +23,20 @@ def get_supabase() -> Client:
         or ""
     ).strip().strip("'\"")
 
-    # If srv_key is a management token (sb_secret_...) and not a PostgREST JWT, fallback to anon_key if available
-    if srv_key.startswith("sb_secret_") and anon_key.startswith("eyJ"):
-        key = anon_key
-    elif srv_key:
-        key = srv_key
-    else:
-        key = anon_key
+    key = srv_key or anon_key
+    client = create_client(url, key)
 
-    return create_client(url, key)
+    # New Supabase secret/publishable keys (sb_secret_* / sb_publishable_*) are NOT JWTs.
+    # Sending them in `Authorization: Bearer` causes PostgREST/Gateway to reject them;
+    # they must only be sent via the `apikey` header.
+    if key.startswith(("sb_secret_", "sb_publishable_")):
+        client.options.headers.pop("Authorization", None)
+        client.options.headers.pop("authorization", None)
+        if hasattr(client, "auth") and hasattr(client.auth, "_headers"):
+            client.auth._headers.pop("Authorization", None)
+            client.auth._headers.pop("authorization", None)
+
+    return client
 
 
 
