@@ -35,6 +35,12 @@ def get_supabase() -> Client:
         if hasattr(client, "auth") and hasattr(client.auth, "_headers"):
             client.auth._headers.pop("Authorization", None)
             client.auth._headers.pop("authorization", None)
+        # Also clear headers on eagerly-created subclients (older supabase-py versions)
+        for attr in ("_postgrest", "_storage", "_functions"):
+            sub = getattr(client, attr, None)
+            if sub is not None and hasattr(sub, "session") and hasattr(sub.session, "headers"):
+                sub.session.headers.pop("Authorization", None)
+                sub.session.headers.pop("authorization", None)
 
     return client
 
